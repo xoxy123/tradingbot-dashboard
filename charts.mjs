@@ -271,7 +271,7 @@ export function fan(box, rows, { from, start, label }) {
     for (let d = every; d < rows.length; d += every)
       add(svg, 'text', { x: x(d), y: h - 8, class: 'axis mid' }, date(from + d * DAY))
     const path = (k) => rows.map((r, d) => x(d).toFixed(1) + ' ' + y(r[k]).toFixed(1))
-    for (const [a, b, name] of [[0, 4, 'wide'], [1, 3, 'near']])
+    for (const [a, b, name] of [[0, 4, 'outer'], [1, 3, 'inner']])
       add(svg, 'path', { d: 'M' + path(b).join('L') + 'L' + path(a).reverse().join('L') + 'Z', class: 'fan ' + name })
     add(svg, 'line', { x1: left, x2: right, y1: y(start), y2: y(start), class: 'now' })
     add(svg, 'path', { d: 'M' + path(2).join('L'), class: 'line up' })

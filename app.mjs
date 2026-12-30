@@ -240,7 +240,7 @@ function real() {
   ]
   const ahead = f?.fan
     ? `<section class="panel plot"><h2>The next ${f.days} days in a million simulated futures</h2><div class="chart" id="ahead"></div>
-      <p class="muted">The chart is before tax. After ${safe(words.tax)} the middle is ${money(f.median)}, and nine of ten end between ${money(f.low)} and ${money(f.high)}. It is a simulation, so it can turn out worse.</p></section>`
+      <p class="muted">Before tax. After ${safe(words.tax)} the middle is ${money(f.median)}, and nine of ten end between ${money(f.low)} and ${money(f.high)}. A simulation, so it can turn out worse.</p></section>`
     : ''
   main.innerHTML = `
     <div class="heading"><h1>Real money</h1><span class="pretend">${data.real ? 'Started' : 'Locked'}</span></div>
@@ -321,10 +321,13 @@ function render() {
   if (next !== view) scrollTo(0, 0)
   view = next
   document.title = pages[view] + ' · Trading bot'
-  $('#nav').hidden = false
-  $('#nav').innerHTML = Object.entries(pages)
+  const nav = $('#nav')
+  nav.hidden = false
+  nav.innerHTML = Object.entries(pages)
     .map(([k, name]) => `<a href="#${k}"${view === k ? ' aria-current="page"' : ''}>${icon(k)}${name}</a>`)
     .join('')
+  const here = nav.querySelector('[aria-current]').getBoundingClientRect() // on a phone the row is wider than the screen
+  nav.scrollLeft += here.left + here.width / 2 - nav.getBoundingClientRect().left - nav.clientWidth / 2
   if (view === 'feedback' || view === 'healthy') {
     main.replaceChildren()
     undo.push((view === 'healthy' ? healthy : feedback)(main))

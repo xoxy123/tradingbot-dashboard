@@ -473,10 +473,10 @@ main.wrap {
 .chart .fan {
   fill: var(--up);
 }
-.chart .fan.wide {
+.chart .fan.outer {
   opacity: 0.12;
 }
-.chart .fan.near {
+.chart .fan.inner {
   opacity: 0.2;
 }
 .chart .now {
