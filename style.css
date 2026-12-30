@@ -345,6 +345,9 @@ main.wrap {
   font-weight: 620;
   letter-spacing: -0.02em;
 }
+.facts.lead {
+  justify-content: flex-start;
+}
 .sum {
   white-space: nowrap;
 }
@@ -404,6 +407,9 @@ main.wrap {
   overflow: visible;
   touch-action: pan-y;
 }
+.chart svg:focus:not(:focus-visible) {
+  outline: none;
+}
 .chart svg:focus-visible {
   outline-offset: 6px;
   border-radius: 6px;
@@ -426,6 +432,10 @@ main.wrap {
 }
 .chart .value {
   font-size: 12.5px;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 4px;
+  stroke-linejoin: round;
 }
 .chart .grid {
   stroke: var(--line);
@@ -512,6 +522,9 @@ summary {
 .table .scroll {
   overflow-x: auto;
   margin-top: 12px;
+}
+.table .more {
+  margin-top: 14px;
 }
 table {
   width: 100%;
@@ -831,6 +844,9 @@ dialog h2 {
     overflow-x: auto;
     scrollbar-width: none;
   }
+  #nav a:focus-visible {
+    outline-offset: -3px;
+  }
   .two,
   .two.even {
     grid-template-columns: minmax(0, 1fr);
@@ -875,6 +891,16 @@ dialog h2 {
   td {
     padding-right: 10px;
     font-size: 14px;
+  }
+}
+@media (max-width: 360px) {
+  .roomy {
+    display: none;
+  }
+}
+@media (max-width: 560px) and (pointer: coarse) {
+  .to-phone {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

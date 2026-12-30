@@ -31,6 +31,12 @@ export function ticks(low, high, many = 4) {
   for (let i = Math.floor(low / step + 1e-9); i * step < high + step * 0.999; i++) out.push(+(i * step).toFixed(10))
   return out
 }
+/** The same around zero. What is too small to be seen on the other side of it gets no room of its own. */
+function aroundZero(values, many) {
+  const low = Math.min(0, ...values)
+  const high = Math.max(0, ...values)
+  return ticks(low > high * -0.03 ? 0 : low, high < low * -0.03 ? 0 : high, many)
+}
 const digitsFor = (list) => (list.every((v) => Number.isInteger(v)) ? 0 : 2)
 
 /** Draws now and whenever the width changes. Returns the way to stop. */
@@ -53,9 +59,26 @@ function frame(box, w, h, label) {
   const svg = add(box, 'svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}`, role: 'img', tabindex: 0, 'aria-label': label })
   const tip = document.createElement('div')
   tip.className = 'tip'
+  tip.setAttribute('aria-live', 'polite')
   tip.hidden = true
   box.append(tip)
   return { svg, tip }
+}
+
+let open // the chart whose box is showing, and the way to hide it
+globalThis.document?.addEventListener('pointerdown', (e) => open && !open[0].contains(e.target) && open[1]())
+
+/** The box follows the mouse, or stays where a finger tapped until the next tap elsewhere. */
+function point(svg, show, hide) {
+  const at = (e) => {
+    open = [svg, hide]
+    show(e.clientX - svg.getBoundingClientRect().left)
+  }
+  svg.addEventListener('pointerdown', at)
+  svg.addEventListener('pointermove', at)
+  svg.addEventListener('pointercancel', hide) // the finger scrolls the page
+  svg.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && hide())
+  svg.addEventListener('blur', hide)
 }
 
 function tell(tip, box, x, y, lines) {
@@ -87,7 +110,7 @@ export const date = (t) => new Date(t).toLocaleDateString('en-US', { month: 'sho
 export const moment = (t) => date(t) + ', ' + clock(t)
 
 function timeTicks(from, to, room) {
-  const many = Math.max(2, Math.floor(room / 90))
+  const many = Math.max(2, Math.floor(room / (room < 500 ? 66 : 90)))
   const out = []
   if (to - from <= 1.6 * DAY) {
     const step = [1, 2, 3, 4, 6, 12].find((h) => (to - from) / (h * HOUR) <= many) || 24
@@ -112,7 +135,7 @@ export function line(box, points, { gap, label }) {
     const { svg, tip } = frame(box, w, h, label)
     const id = 'c' + ++made
     const values = points.map((p) => p[1])
-    const marks = ticks(Math.min(0, ...values), Math.max(0, ...values), small ? 3 : 4)
+    const marks = aroundZero(values, small ? 3 : 4)
     const left = small ? 46 : 58
     const right = w - (small ? 14 : 66)
     const top = 14
@@ -169,8 +192,8 @@ export function line(box, points, { gap, label }) {
       cross.setAttribute('visibility', 'hidden')
       spot.setAttribute('visibility', 'hidden')
     }
-    svg.addEventListener('pointermove', (e) => {
-      const t = from + ((e.clientX - svg.getBoundingClientRect().left - left) / (right - left)) * (to - from)
+    const near = (px) => {
+      const t = from + ((px - left) / (right - left)) * (to - from)
       let a = 0
       let b = points.length - 1
       while (b - a > 1) {
@@ -179,9 +202,8 @@ export function line(box, points, { gap, label }) {
         else b = m
       }
       show(t - points[a][0] < points[b][0] - t ? a : b)
-    })
-    svg.addEventListener('pointerleave', hide)
-    svg.addEventListener('blur', hide)
+    }
+    point(svg, near, hide)
     svg.addEventListener('focus', () => svg.matches(':focus-visible') && show(at))
     svg.addEventListener('keydown', (e) => {
       const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
@@ -199,7 +221,7 @@ export function bars(box, rows, { label }) {
     const h = small ? 190 : 230
     const { svg, tip } = frame(box, w, h, label)
     const values = rows.map((r) => r.value)
-    const marks = ticks(Math.min(0, ...values), Math.max(0, ...values), 3)
+    const marks = aroundZero(values, 3)
     const left = small ? 46 : 58
     const right = w - (small ? 4 : 10)
     const top = 22
@@ -212,7 +234,7 @@ export function bars(box, rows, { label }) {
     const wide = Math.max(1, Math.min(24, band - 2))
     const every = Math.ceil((small ? 46 : 52) / band)
     const spoken = band >= 50
-    const hits = []
+    const drawn = []
     rows.forEach((row, i) => {
       const mid = left + band * (i + 0.5)
       const a = y(0)
@@ -227,22 +249,21 @@ export function bars(box, rows, { label }) {
       })
       if ((rows.length - 1 - i) % every === 0) add(svg, 'text', { x: mid, y: h - 8, class: 'axis mid' }, row.name)
       if (spoken) add(svg, 'text', { x: mid, y: s > 0 ? b - 7 : b + 16, class: 'value mid' }, money(row.value, true))
-      const hit = add(svg, 'rect', { x: left + band * i, y: 0, width: band, height: bottom + 4, class: 'hit' })
-      hits.push([hit, mark, mid, Math.min(a, b), row])
+      drawn.push([mark, mid, Math.min(a, b), row])
     })
+    add(svg, 'rect', { x: 0, y: 0, width: w, height: h, class: 'hit' }) // no gaps between the bars for the mouse to fall through
     let at = -1
     const show = (i) => {
-      hits[at]?.[1].classList.remove('lit')
+      drawn[at]?.[0].classList.remove('lit')
       at = i
       tip.hidden = i < 0
       if (i < 0) return
-      const [, mark, mid, up, row] = hits[i]
+      const [mark, mid, up, row] = drawn[i]
       mark.classList.add('lit')
       tell(tip, box, mid, up, [money(row.value, true), ...row.more])
     }
-    hits.forEach(([hit], i) => hit.addEventListener('pointermove', () => show(i)))
-    svg.addEventListener('pointerleave', () => show(-1))
-    svg.addEventListener('blur', () => show(-1))
+    const near = (px) => show(Math.min(Math.max(Math.floor((px - left) / band), 0), rows.length - 1))
+    point(svg, near, () => show(-1))
     svg.addEventListener('focus', () => svg.matches(':focus-visible') && show(rows.length - 1))
     svg.addEventListener('keydown', (e) => {
       const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
@@ -294,11 +315,7 @@ export function fan(box, rows, { from, start, label }) {
       tip.hidden = true
       cross.setAttribute('visibility', 'hidden')
     }
-    svg.addEventListener('pointermove', (e) =>
-      show(Math.round(((e.clientX - svg.getBoundingClientRect().left - left) / (right - left)) * (rows.length - 1))),
-    )
-    svg.addEventListener('pointerleave', hide)
-    svg.addEventListener('blur', hide)
+    point(svg, (px) => show(Math.round(((px - left) / (right - left)) * (rows.length - 1))), hide)
     svg.addEventListener('focus', () => svg.matches(':focus-visible') && show(at))
     svg.addEventListener('keydown', (e) => {
       const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]

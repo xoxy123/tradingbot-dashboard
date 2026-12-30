@@ -75,6 +75,7 @@ const clipIcon =
 const check =
   '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>';
 const labels = { open: 'Open', fixed: 'Fixed', archived: 'Archived' };
+let draft = null; // what was being written when another page was opened
 
 export function mount(root) {
   root.innerHTML = `<div class="heading"><h1>Feedback</h1><span class="muted">Stored in this browser</span></div>
@@ -169,6 +170,13 @@ export function mount(root) {
     $('[data-fb="cancel"]').hidden = !item;
     showFile(item?.file || null);
     if (item) text.focus();
+  }
+  if (draft) {
+    const { item, words, fix, clip } = draft;
+    edit(item);
+    text.value = words;
+    note.value = fix;
+    showFile(clip);
   }
   function release() {
     urls.forEach((url) => URL.revokeObjectURL(url));
@@ -389,6 +397,7 @@ export function mount(root) {
     }
   })();
   return () => {
+    draft = busy ? null : { item: editing, words: text.value, fix: note.value, clip: file };
     controller.abort();
     viewer.close();
     db?.close();

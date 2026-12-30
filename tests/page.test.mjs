@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { money, ticks } from '../charts.mjs'
 import * as lock from '../lock.mjs'
+import { apart, DAY, HOUR, noon, slice } from '../numbers.mjs'
 import { qr } from '../qr.mjs'
 
 const root = new URL('..', import.meta.url)
@@ -60,6 +61,65 @@ test('The lines of a chart are round numbers around everything in it', () => {
     assert.ok(marks[0] <= low + 1e-9 && marks.at(-1) >= high - 1e-9, `${low} ${high} ${marks}`)
     assert.ok(marks.length >= 2 && marks.length <= 8, String(marks))
   }
+})
+
+/** An account the way the sender describes it: a line a minute while the bot is on, and nothing while it is off. The days are those where the Mac is. */
+function account(days, off, timeZone) {
+  const end = new Date(2026, 11, 30, 15, 20).getTime()
+  const clock = new Intl.DateTimeFormat('sv-SE', { timeZone })
+  const names = new Map()
+  const day = (t) => {
+    const hour = Math.floor(t / HOUR)
+    return names.get(hour) || names.set(hour, clock.format(hour * HOUR)).get(hour)
+  }
+  const [hours, table, fine] = [new Map(), new Map(), new Map()]
+  let [seed, p, before] = [7, 0, null]
+  const began = end - days * DAY
+  for (let t = began; t <= end; t += 60_000) {
+    if (off.some(([a, b]) => t >= end - a * DAY && t < end - b * DAY)) continue
+    seed = (seed * 16807) % 2147483647
+    const step = seed / 2147483647 - 0.495
+    const gone = before !== null && t - before > 10 * 60_000
+    p += step
+    const h = hours.get(Math.floor(t / HOUR)) || [t, p, 0, 0]
+    ;[h[0], h[1]] = [t, p]
+    h[gone ? 3 : 2] += step
+    hours.set(Math.floor(t / HOUR), h)
+    const d = table.get(day(t)) || [day(t), 0, 1, 2, 0, 0]
+    d[gone ? 5 : 1] += step
+    d[4]++
+    table.set(day(t), d)
+    fine.set(Math.floor(t / 300_000), [t, p])
+    before = t
+  }
+  const at = before
+  const near = [...fine.values()]
+  const today = day(at)
+  let midnight = Math.floor(at / HOUR) * HOUR
+  while (day(midnight - HOUR) === today) midnight -= HOUR
+  const old = near.findLast(([t]) => t < at - DAY - HOUR)
+  return { away: apart({ today, midnight }), at, began, profit: p, hours: [...hours.values()].filter(([t]) => t >= at - 31 * DAY), days: [...table.values()], fine: [...(old ? [old] : []), ...near.filter(([t]) => t >= at - DAY - HOUR)] }
+}
+const nights = (days) => Array.from({ length: days }, (_, i) => [i + 0.8, i + 0.4])
+
+test('The line, the bars and the sum say the same for every period, also far from the Mac', () => {
+  const situations = { 'day and night': account(100, []), 'off at night': account(60, nights(60)), 'off for a week': account(40, [[9.2, 1.1]]), 'off until just now': account(20, [[3, 0.001]]), 'two days': account(2, []), 'one hour': account(1 / 24, []), 'one minute': account(0, []) }
+  for (const zone of ['America/Los_Angeles', 'Europe/Stockholm', 'Asia/Tokyo', 'Pacific/Auckland']) situations['the Mac in ' + zone] = account(40, nights(40), zone)
+  for (const [name, b] of Object.entries(situations))
+    for (const [range, most] of [['day', 24], ['week', 7], ['month', 30], ['all', 1000]]) {
+      const { points, rows } = slice(b, range, b.away)
+      const bars = rows.reduce((sum, r) => sum + r.value, 0)
+      assert.ok(Math.abs(points.at(-1)[1] - points[0][1] - bars) < 1e-6, `${name}, ${range}: line ${points.at(-1)[1] - points[0][1]}, bars ${bars}`)
+      assert.ok(rows.length >= 1 && rows.length <= most && points.length >= 2, `${name}, ${range}: ${rows.length} bars, ${points.length} points`)
+      assert.ok(points.every((p, i) => !i || p[0] >= points[i - 1][0]), `${name}, ${range}: the line goes back in time`)
+      assert.equal(points.at(-1)[1], b.profit)
+    }
+  const all = slice(situations['day and night'], 'all')
+  assert.equal(all.per, 'week')
+  assert.ok(Math.abs(all.points.at(-1)[1] - all.rows.reduce((s, r) => s + r.value, 0)) < 1e-6)
+  assert.equal(slice(situations['off at night'], 'week').rows.length, 7)
+  assert.equal(slice(situations['day and night'], 'day').rows.length, 24)
+  assert.equal(new Date(noon('2026-12-30')).getHours(), 12)
 })
 
 test('The square for the phone is square, with its three corners', () => {
