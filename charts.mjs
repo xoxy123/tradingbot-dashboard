@@ -248,7 +248,7 @@ export function bars(box, rows, { label }) {
         d: `M${x0} ${a}V${b + s * r}Q${x0} ${b} ${x0 + r} ${b}H${x1 - r}Q${x1} ${b} ${x1} ${b + s * r}V${a}Z`,
       })
       if ((rows.length - 1 - i) % every === 0) add(svg, 'text', { x: mid, y: h - 8, class: 'axis mid' }, row.name)
-      if (spoken) add(svg, 'text', { x: mid, y: s > 0 ? b - 7 : b + 16, class: 'value mid' }, money(row.value, true))
+      if (spoken) add(svg, 'text', { x: mid, y: s > 0 || !low ? Math.min(a, b) - 7 : b + 16, class: 'value mid' }, money(row.value, true)) // without room below zero it stands above
       drawn.push([mark, mid, Math.min(a, b), row])
     })
     add(svg, 'rect', { x: 0, y: 0, width: w, height: h, class: 'hit' }) // no gaps between the bars for the mouse to fall through

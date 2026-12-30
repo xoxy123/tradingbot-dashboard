@@ -3,7 +3,7 @@ import { mount as feedback } from './feedback.mjs'
 import { mount as healthy } from './healthy.mjs'
 import { bars, date, fan, line, moment, money } from './charts.mjs'
 import { code, findCode, forget, link, load, use } from './lock.mjs'
-import { apart, DAY, noon, slice } from './numbers.mjs'
+import { apart, DAY, lastWeek, noon, slice } from './numbers.mjs'
 import { qr } from './qr.mjs'
 
 const $ = (q) => document.querySelector(q)
@@ -80,7 +80,7 @@ function health() {
   const b = data.bot
   if (late()) return ['off', 'No news', trouble === 'net' ? 'This page cannot get the numbers right now.' : 'The Mac has sent nothing since then. It may be asleep or offline.']
   if (!b.on) return ['off', 'Off', 'The bot is not running on the Mac.']
-  if (data.real && isReal() !== isLive()) return ['off', 'Off', isReal() ? 'Real money is not running. The bot is practising.' : 'Practice is not running. The bot uses real money.']
+  if (data.real && isReal() !== isLive()) return ['off', 'Off', isReal() ? 'Real money is not running.' : 'Practice is not running.']
   if (b.trouble === 'full') return ['bad', 'Stuck', "The Mac's disk is full."]
   if (b.trouble === 'offline') return ['bad', 'No contact', b.standing ? 'The bot cannot reach the exchange. Orders that wait there can still buy and sell.' : 'The bot cannot reach the exchange. It tries again by itself.']
   if (b.trouble) return ['bad', 'Trying again', 'Something broke. It starts over by itself.']
@@ -121,7 +121,7 @@ function overview() {
   const off = cut.rows.reduce((a, r) => a + r.off, 0)
   const gaps = cut.points.some((p, i) => i && p[0] - cut.points[i - 1][0] > (p[2] ?? cut.gap))
   const second = isReal()
-    ? ['Last 7 days', b.profit - slice(b, 'week', apart(data)).points[0][1]]
+    ? [oldDay() ? '7 days to ' + oldDay() : 'Last 7 days', lastWeek(b, data.today)]
     : b.rules && ['Test since ' + date(b.rules.at), b.profit - b.rules.profit]
   main.innerHTML = `
     <div class="heading">${stateLine()}<div class="actions">${modes()}<button class="btn to-phone" type="button" data-phone>${icon('phone')}Phone</button></div></div>
@@ -340,6 +340,13 @@ async function pull() {
     return trouble !== before && !data
   }
 }
+/** New numbers take nobody's place on the page who uses the keyboard. */
+function redraw() {
+  const stops = () => [...document.querySelectorAll('#nav a, #main :is(a, button, summary, svg[tabindex])')]
+  const at = stops().indexOf(document.activeElement)
+  render()
+  stops()[at]?.focus({ preventScroll: true })
+}
 /** Feedback and Healthy have no numbers. Drawing them again would throw away what is being written or watched. */
 const hasNumbers = () => !['feedback', 'healthy'].includes(view)
 async function again() {
@@ -347,7 +354,7 @@ async function again() {
   const shut = !!$('.gate')
   const newer = await pull()
   if (shut && trouble) return // somebody may be writing the code
-  if (shut || trouble === 'code' || ((newer || drawn !== oldDay()) && hasNumbers())) render()
+  if (shut || trouble === 'code' || ((newer || drawn !== oldDay()) && hasNumbers())) redraw()
   else if (data && view === 'overview' && $('.state')) $('.state').outerHTML = stateLine()
 }
 

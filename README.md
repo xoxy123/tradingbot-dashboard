@@ -16,6 +16,7 @@ What that does not cover:
 - GitHub keeps the older locked files too. If the code gets out, delete the repository and make it again, with a new code.
 - GitHub shows when the file was last replaced, so anyone can see when the Mac is on.
 - The owner's other pages under `xoxy123.github.io` share the browser's storage with this one and could read the code there.
+- Older versions of the page stay in the history of `main`, with the words they had then.
 
 The page can only show. It has no key to any account and cannot trade.
 

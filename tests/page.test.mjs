@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { money, ticks } from '../charts.mjs'
 import * as lock from '../lock.mjs'
-import { apart, DAY, HOUR, noon, slice } from '../numbers.mjs'
+import { apart, DAY, HOUR, lastWeek, noon, slice } from '../numbers.mjs'
 import { qr } from '../qr.mjs'
 
 const root = new URL('..', import.meta.url)
@@ -64,8 +64,7 @@ test('The lines of a chart are round numbers around everything in it', () => {
 })
 
 /** An account the way the sender describes it: a line a minute while the bot is on, and nothing while it is off. The days are those where the Mac is. */
-function account(days, off, timeZone) {
-  const end = new Date(2026, 11, 30, 15, 20).getTime()
+function account(days, off, timeZone, end = new Date(2026, 11, 30, 15, 20).getTime()) {
   const clock = new Intl.DateTimeFormat('sv-SE', { timeZone })
   const names = new Map()
   const day = (t) => {
@@ -97,18 +96,21 @@ function account(days, off, timeZone) {
   const today = day(at)
   let midnight = Math.floor(at / HOUR) * HOUR
   while (day(midnight - HOUR) === today) midnight -= HOUR
+  /** When the Mac's day began, so many days before the last one. The clock may have changed since then. */
+  const start = (n) => [-HOUR, 0, HOUR].map((h) => midnight - n * DAY + h).find((t) => day(t) !== day(t - HOUR))
   const old = near.findLast(([t]) => t < at - DAY - HOUR)
-  return { away: apart({ today, midnight }), at, began, profit: p, hours: [...hours.values()].filter(([t]) => t >= at - 31 * DAY), days: [...table.values()], fine: [...(old ? [old] : []), ...near.filter(([t]) => t >= at - DAY - HOUR)] }
+  return { away: apart({ today, midnight }), today, from: [start(6), start(29)], at, began, profit: p, hours: [...hours.values()].filter(([t]) => t >= at - 31 * DAY), days: [...table.values()], fine: [...(old ? [old] : []), ...near.filter(([t]) => t >= at - DAY - HOUR)] }
 }
 const nights = (days) => Array.from({ length: days }, (_, i) => [i + 0.8, i + 0.4])
+const adds = (rows) => rows.reduce((sum, r) => sum + r.value, 0)
 
 test('The line, the bars and the sum say the same for every period, also far from the Mac', () => {
-  const situations = { 'day and night': account(100, []), 'off at night': account(60, nights(60)), 'off for a week': account(40, [[9.2, 1.1]]), 'off until just now': account(20, [[3, 0.001]]), 'two days': account(2, []), 'one hour': account(1 / 24, []), 'one minute': account(0, []) }
+  const situations = { 'day and night': account(100, []), 'off at night': account(60, nights(60)), 'off for a week': account(40, [[9.2, 1.1]]), 'off until just now': account(20, [[3, 0.001]]), 'two days': account(2, []), 'one hour': account(1 / 24, []), 'one minute': account(0, []), 'one short try in a long break': account(60, [[9, 3], [2.986, 0.01]]), 'the same, longer': account(80, [[31, 10], [9.986, 0.01]]) }
   for (const zone of ['America/Los_Angeles', 'Europe/Stockholm', 'Asia/Tokyo', 'Pacific/Auckland']) situations['the Mac in ' + zone] = account(40, nights(40), zone)
   for (const [name, b] of Object.entries(situations))
     for (const [range, most] of [['day', 24], ['week', 7], ['month', 30], ['all', 1000]]) {
       const { points, rows } = slice(b, range, b.away)
-      const bars = rows.reduce((sum, r) => sum + r.value, 0)
+      const bars = adds(rows)
       assert.ok(Math.abs(points.at(-1)[1] - points[0][1] - bars) < 1e-6, `${name}, ${range}: line ${points.at(-1)[1] - points[0][1]}, bars ${bars}`)
       assert.ok(rows.length >= 1 && rows.length <= most && points.length >= 2, `${name}, ${range}: ${rows.length} bars, ${points.length} points`)
       assert.ok(points.every((p, i) => !i || p[0] >= points[i - 1][0]), `${name}, ${range}: the line goes back in time`)
@@ -120,6 +122,33 @@ test('The line, the bars and the sum say the same for every period, also far fro
   assert.equal(slice(situations['off at night'], 'week').rows.length, 7)
   assert.equal(slice(situations['day and night'], 'day').rows.length, 24)
   assert.equal(new Date(noon('2026-12-30')).getHours(), 12)
+})
+
+test('They also do in the weeks when the clock has changed in one country and not yet in the other', () => {
+  const [here, wrong] = [process.env.TZ, []]
+  try {
+    for (const [mac, reader] of [['America/Denver', 'Europe/Stockholm'], ['Europe/Stockholm', 'America/Denver'], ['America/Denver', 'America/Denver']]) {
+      process.env.TZ = reader
+      for (const day of ['2027-03-15', '2027-03-17', '2027-03-28', '2027-04-02', '2027-04-20', '2027-10-31', '2027-11-03', '2027-11-10', '2027-12-02']) {
+        const b = account(40, nights(40), mac, Date.parse(day + 'T18:20:00Z'))
+        for (const range of ['week', 'month']) {
+          const { points, rows } = slice(b, range, b.away)
+          if (Math.abs(b.profit - points[0][1] - adds(rows)) > 1e-6 || rows.length !== { week: 7, month: 30 }[range]) wrong.push(`${mac} read in ${reader}, ${day}, ${range}`)
+        }
+        assert.ok(Math.abs(lastWeek(b, b.today) - adds(slice(b, 'week', b.away).rows)) < 1e-6, day)
+      }
+    }
+  } finally {
+    if (here === undefined) delete process.env.TZ
+    else process.env.TZ = here
+  }
+  assert.deepEqual(wrong, [])
+})
+
+test('An account that stands still has earned nothing in the last seven days', () => {
+  const b = account(40, [])
+  assert.equal(lastWeek(b, '2027-01-09'), 0)
+  assert.ok(Math.abs(lastWeek(b, '2027-01-02') - b.days.slice(-4).reduce((sum, d) => sum + d[1] + d[5], 0)) < 1e-9)
 })
 
 test('The square for the phone is square, with its three corners', () => {

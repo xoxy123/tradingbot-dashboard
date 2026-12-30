@@ -16,8 +16,9 @@ export const apart = ({ today, midnight }) => (midnight ? midnight - new Date(to
 /** Points for the line and rows for the bars, for the chosen period. It begins with a full hour or day, so both add up to the same sum. */
 export function slice(b, range, away = 0) {
   const end = b.at
-  const begins = (n) => daysBack(end - away, n) + away
-  const from = { day: Math.ceil((end - DAY) / HOUR) * HOUR, week: begins(6), month: begins(29), all: 0 }[range]
+  const begins = (n) => daysBack(end - away, n) + away // for numbers that do not say it themselves
+  const [week, month] = b.from || [begins(6), begins(29)]
+  const from = { day: Math.ceil((end - DAY) / HOUR) * HOUR, week, month, all: 0 }[range]
   /** From what was known when the period began, up to now. */
   const tidy = (list) => {
     const before = list.findLast((p) => p[0] < from)
@@ -53,5 +54,8 @@ export function slice(b, range, away = 0) {
     rows = [...weeks.values()]
   }
   const points = tidy([...ends, ...hours])
-  return { points: points.length > 3 ? points : tidy(b.fine), gap: 2.5 * HOUR, rows, per } // in its first hours an account has only the fine ones
+  return { points: points.length > 3 || b.began < from ? points : tidy(b.fine), gap: 2.5 * HOUR, rows, per } // in its first hours an account has only the fine ones
 }
+
+/** What the last seven days have earned, counted from the day the numbers are from. An account that stands still earns nothing. */
+export const lastWeek = (b, today) => b.days.filter(([d]) => noon(d) > noon(today) - 6.5 * DAY).reduce((sum, [, on, , , , off]) => sum + on + off, 0)
