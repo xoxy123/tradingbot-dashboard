@@ -105,7 +105,7 @@ const nights = (days) => Array.from({ length: days }, (_, i) => [i + 0.8, i + 0.
 const adds = (rows) => rows.reduce((sum, r) => sum + r.value, 0)
 
 test('The line, the bars and the sum say the same for every period, also far from the Mac', () => {
-  const situations = { 'day and night': account(100, []), 'off at night': account(60, nights(60)), 'off for a week': account(40, [[9.2, 1.1]]), 'off until just now': account(20, [[3, 0.001]]), 'two days': account(2, []), 'one hour': account(1 / 24, []), 'one minute': account(0, []), 'one short try in a long break': account(60, [[9, 3], [2.986, 0.01]]), 'the same, longer': account(80, [[31, 10], [9.986, 0.01]]) }
+  const situations = { 'day and night': account(100, []), 'off at night': account(60, nights(60)), 'off for a week': account(40, [[9.2, 1.1]]), 'off until just now': account(20, [[3, 0.001]]), 'two days': account(2, []), 'one hour': account(1 / 24, []), 'one minute': account(0, []), 'begun three minutes before midnight': account(3 + (15 * 60 + 20 + 3) / 1440, []), 'one short try in a long break': account(60, [[9, 3], [2.986, 0.01]]), 'the same, longer': account(80, [[31, 10], [9.986, 0.01]]) }
   for (const zone of ['America/Los_Angeles', 'Europe/Stockholm', 'Asia/Tokyo', 'Pacific/Auckland']) situations['the Mac in ' + zone] = account(40, nights(40), zone)
   for (const [name, b] of Object.entries(situations))
     for (const [range, most] of [['day', 24], ['week', 7], ['month', 30], ['all', 1000]]) {

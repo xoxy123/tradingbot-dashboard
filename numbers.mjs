@@ -37,7 +37,7 @@ export function slice(b, range, away = 0) {
   const old = b.hours[0]?.[0] ?? end
   let sum = 0
   // Hours are kept for a month. Before that there is one point a day, so there a day between two points is no pause.
-  const ends = b.days.map(([d, on, , , , off]) => [noon(d) + away + 11.9 * HOUR, (sum += on + off), 1.5 * DAY]).filter(([t]) => t < old)
+  const ends = b.days.map(([d, on, , , , off]) => [noon(d) + away + 11.9 * HOUR, (sum += on + off), 1.5 * DAY]).filter(([t]) => t > b.began && t < old)
   const hours = b.hours.map(([t, p], i) => (i || !ends.length ? [t, p] : [t, p, 1.5 * DAY]))
   let rows = days.map(([d, on, trades, dollars, minutes, off]) => ({ name: date(noon(d)), at: noon(d), value: on + off, trades, dollars, minutes, off }))
   let per = 'day'
