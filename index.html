@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self' https://raw.githubusercontent.com https://api.github.com; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; font-src 'self'; frame-src https://www.youtube-nocookie.com">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#0c1218">
+    <meta name="robots" content="noindex,nofollow">
+    <meta name="referrer" content="no-referrer">
+    <meta name="apple-mobile-web-app-title" content="Trading bot">
+    <title>Trading bot dashboard</title>
+    <link rel="icon" href="./bot.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="./icon.png">
+    <link rel="preload" as="font" href="./dm.woff2" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="./style.css">
+    <link rel="stylesheet" href="./extras.css">
+    <script type="module" src="./app.mjs"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="mast">
+      <div class="wrap top">
+        <a class="brand" href="#overview"><img src="./bot.svg" width="30" height="30" alt="">Trading bot</a>
+        <nav id="nav" aria-label="Dashboard" hidden></nav>
+        <button class="btn" id="switch-dashboard" type="button" aria-haspopup="dialog" aria-controls="switcher">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M10 9v11"/></svg>
+          Switch dashboard
+        </button>
+      </div>
+    </header>
+    <main class="wrap" id="main" tabindex="-1"></main>
+    <dialog id="switcher" aria-labelledby="switch-heading">
+      <div class="between">
+        <h2 id="switch-heading">Switch dashboard</h2>
+        <button class="close-switch" type="button" aria-label="Close switcher">×</button>
+      </div>
+      <div class="destinations"></div>
+      <a class="local-store" href="https://github.com/xoxy123/tradingbot-dashboard" target="_blank" rel="noreferrer">GitHub repository ↗</a>
+      <div class="between status">
+        <small role="status"></small>
+        <button class="btn refresh" type="button">Refresh</button>
+      </div>
+    </dialog>
+    <dialog id="phone" aria-labelledby="phone-heading">
+      <div class="between">
+        <h2 id="phone-heading">Open on your phone</h2>
+        <button class="close-phone" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="code"></div>
+      <p>Point the phone's camera at the square. Anyone with this code can see the numbers.</p>
+      <div class="actions"><button class="btn copy-link" type="button">Copy link</button></div>
+    </dialog>
+    <noscript>Turn on JavaScript to open the dashboard.</noscript>
+  </body>
+</html>
