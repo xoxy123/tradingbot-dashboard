@@ -10,10 +10,11 @@ const $ = (q) => document.querySelector(q)
 const main = $('#main')
 const LATE = 25 * 60_000 // the Mac sends every five minutes
 const FEW = 10 // trades shown before somebody asks for more, and coins before the small ones are put together
-const pages = { overview: 'Overview', trades: 'Trades', real: 'Real money', farm: 'Farm', feedback: 'Feedback', healthy: 'Healthy' }
+const pages = { overview: 'Overview', trades: 'Trades', day: 'Day trading', real: 'Real money', farm: 'Farm', feedback: 'Feedback', healthy: 'Healthy' }
 const icons = {
   overview: 'M4 4v16h17M8 15l4-5 3 2 6-8',
   trades: 'M7 4v16m-4-4 4 4 4-4M17 20V4m-4 4 4-4 4 4',
+  day: 'M7 3v3m0 9v6M17 3v5m0 8v5M4 6h6v9H4zM14 8h6v8h-6z',
   real: 'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2Zm1 0V8c0-7 10-7 10 0v2',
   farm: 'M2 11 5 5 12 2 19 5 22 11M4 10v11h16V10M8 21V11h8v10m-8-9 8 9m0-9-8 9M10 7h4',
   feedback: 'M4 4h16q1 0 1 2v10q0 2-2 2h-9l-6 4v-4q-2 0-2-2V6q0-2 2-2Zm3 5h9m-9 4h6',
@@ -111,41 +112,16 @@ function modes() {
 const sign = (v) => (v >= 0.005 ? 'up' : v <= -0.005 ? 'down' : '')
 const change = (v) => `<span class="sum ${sign(v)}">${money(v, true)}</span>`
 
-function overview() {
-  const b = book()
-  if (!b || b.at === null) return nothing('Profit', 'The bot has not started its diary yet.')
-  const today = b.days.find(([d]) => d === data.today)
-  const most = b.most ?? b.put_in
-  const percent = (b.profit / most) * 100
-  const cut = slice(b, range, apart(data))
-  const off = cut.rows.reduce((a, r) => a + r.off, 0)
-  const gaps = cut.points.some((p, i) => i && p[0] - cut.points[i - 1][0] > (p[2] ?? cut.gap))
-  const second = isReal()
-    ? [oldDay() ? '7 days to ' + oldDay() : 'Last 7 days', lastWeek(b, data.today)]
-    : b.rules && ['Test since ' + date(b.rules.at), b.profit - b.rules.profit]
-  main.innerHTML = `
-    <div class="heading">${stateLine()}<div class="actions">${modes()}<button class="btn to-phone" type="button" data-phone>${icon('phone')}Phone</button></div></div>
-    <section class="lead">
-      <div class="hero"><h1>Profit</h1><strong class="${sign(b.profit)}">${money(b.profit, true)}</strong>
-        <p>${percent > 0 ? '+' : percent < 0 ? '−' : ''}${Math.abs(percent).toFixed(1)}% on ${money(most)} since ${date(b.began)}</p></div>
-      <dl class="facts">
-        <div><dt>${oldDay() || 'Today'}</dt><dd>${change(today ? today[1] + today[5] : 0)}</dd></div>
-        ${second ? `<div><dt>${second[0]}</dt><dd>${change(second[1])}</dd></div>` : ''}
-        <div><dt>Account</dt><dd>${money(b.usd)}</dd></div>
-        <div><dt>Trades ${oldDay() || 'today'}</dt><dd>${today ? today[2] : 0}</dd></div>
-      </dl>
-    </section>
-    <div class="x-tabs range" role="group" aria-label="Period">
+/** The line and the bars for the chosen period, the same for every account. `more`: a last line under the bars. */
+function plots(gaps, cut, more = '') {
+  return `<div class="x-tabs range" role="group" aria-label="Period">
       ${Object.entries(ranges).map(([k, name]) => `<button type="button" data-range="${k}" aria-pressed="${range === k}">${name}</button>`).join('')}
     </div>
     <section class="panel plot"><h2>Profit over time</h2>${gaps ? '<p class="key"><i></i>Bot off</p>' : ''}<div class="chart" id="over-time"></div></section>
-    <section class="panel plot"><h2>Profit per ${cut.per}</h2><div class="chart" id="per"></div>
-      ${Math.abs(off) >= 0.05 ? `<p class="muted">While the bot was off, its coins ${off > 0 ? 'gained' : 'lost'} ${money(Math.abs(off))}.</p>` : ''}</section>
-    <details class="panel table"${tableOpen ? ' open' : ''}><summary>Show as table</summary>
-      <div class="scroll"><table><thead><tr><th scope="col">${cut.per === 'hour' ? 'Hour' : cut.per === 'day' ? 'Day' : 'Week from'}</th><th scope="col">Profit</th><th scope="col">While off</th>
-      ${cut.per === 'hour' ? '' : '<th scope="col">Trades</th><th scope="col">Traded for</th><th scope="col">Bot on</th>'}</tr></thead>
-      <tbody>${[...cut.rows].reverse().map((r) => `<tr><th scope="row">${cut.per === 'hour' ? moment(r.at) : r.name}</th><td>${change(r.value)}</td><td>${Math.abs(r.off) >= 0.005 ? change(r.off) : ''}</td>
-      ${cut.per === 'hour' ? '' : `<td>${r.trades}</td><td>${money(r.dollars)}</td><td>${hoursOn(r.minutes)}</td>`}</tr>`).join('')}</tbody></table></div></details>`
+    <section class="panel plot"><h2>Profit per ${cut.per}</h2><div class="chart" id="per"></div>${more}</section>`
+}
+const pauses = (cut) => cut.points.some((p, i) => i && p[0] - cut.points[i - 1][0] > (p[2] ?? cut.gap))
+function drawPlots(b, cut) {
   undo.push(line($('#over-time'), cut.points, { gap: cut.gap, label: `Profit over time, now ${money(b.profit, true)}. Arrow keys move along the line.` }))
   if (cut.rows.length)
     undo.push(
@@ -158,6 +134,42 @@ function overview() {
         ],
       })), { label: `Profit per ${cut.per}. Arrow keys move between them.` }),
     )
+}
+const whileOff = (cut) => {
+  const off = cut.rows.reduce((a, r) => a + r.off, 0)
+  return Math.abs(off) >= 0.05 ? `<p class="muted">While the bot was off, its coins ${off > 0 ? 'gained' : 'lost'} ${money(Math.abs(off))}.</p>` : ''
+}
+const percent = (profit, of) => `${profit > 0 ? '+' : profit < 0 ? '−' : ''}${Math.abs((profit / of) * 100).toFixed(1)}%`
+
+function overview() {
+  const b = book()
+  if (!b || b.at === null) return nothing('Profit', 'The bot has not started its diary yet.')
+  const today = b.days.find(([d]) => d === data.today)
+  const most = b.most ?? b.put_in
+  const cut = slice(b, range, apart(data))
+  const gaps = pauses(cut)
+  const second = isReal()
+    ? [oldDay() ? '7 days to ' + oldDay() : 'Last 7 days', lastWeek(b, data.today)]
+    : b.rules && ['Test since ' + date(b.rules.at), b.profit - b.rules.profit]
+  main.innerHTML = `
+    <div class="heading">${stateLine()}<div class="actions">${modes()}<button class="btn to-phone" type="button" data-phone>${icon('phone')}Phone</button></div></div>
+    <section class="lead">
+      <div class="hero"><h1>Profit</h1><strong class="${sign(b.profit)}">${money(b.profit, true)}</strong>
+        <p>${percent(b.profit, most)} on ${money(most)} since ${date(b.began)}</p></div>
+      <dl class="facts">
+        <div><dt>${oldDay() || 'Today'}</dt><dd>${change(today ? today[1] + today[5] : 0)}</dd></div>
+        ${second ? `<div><dt>${second[0]}</dt><dd>${change(second[1])}</dd></div>` : ''}
+        <div><dt>Account</dt><dd>${money(b.usd)}</dd></div>
+        <div><dt>Trades ${oldDay() || 'today'}</dt><dd>${today ? today[2] : 0}</dd></div>
+      </dl>
+    </section>
+    ${plots(gaps, cut, whileOff(cut))}
+    <details class="panel table"${tableOpen ? ' open' : ''}><summary>Show as table</summary>
+      <div class="scroll"><table><thead><tr><th scope="col">${cut.per === 'hour' ? 'Hour' : cut.per === 'day' ? 'Day' : 'Week from'}</th><th scope="col">Profit</th><th scope="col">While off</th>
+      ${cut.per === 'hour' ? '' : '<th scope="col">Trades</th><th scope="col">Traded for</th><th scope="col">Bot on</th>'}</tr></thead>
+      <tbody>${[...cut.rows].reverse().map((r) => `<tr><th scope="row">${cut.per === 'hour' ? moment(r.at) : r.name}</th><td>${change(r.value)}</td><td>${Math.abs(r.off) >= 0.005 ? change(r.off) : ''}</td>
+      ${cut.per === 'hour' ? '' : `<td>${r.trades}</td><td>${money(r.dollars)}</td><td>${hoursOn(r.minutes)}</td>`}</tr>`).join('')}</tbody></table></div></details>`
+  drawPlots(b, cut)
   main.querySelector('details').ontoggle = (e) => (tableOpen = e.target.open)
 }
 
@@ -184,7 +196,7 @@ function trades() {
         }).join('')}</tbody></table></div>
         ${b.fills.length > FEW ? `<button class="btn more" type="button" data-all>${allTrades ? 'Show fewer' : 'Show more'}</button>` : ''}</section>
       <div class="side-by">
-        ${held.length ? `<section class="panel"><h2>${late() ? 'Held ' + moment(data.at) : 'Holding now'}</h2><ul class="held">${held.map(([coin, usd, cost]) => `<li><b>${safe(coin)}</b><span>${money(usd)}</span>${change(usd - cost)}</li>`).join('')}</ul></section>` : ''}
+        ${held.length ? holding(held) : ''}
         ${list.length ? `<section class="panel"><h2>Best and worst coins</h2><ol class="ranks">${list.map((c) => `<li><b>${safe(c[0])}</b><span class="track"><i class="${c[1] < 0 ? 'down' : 'up'}"></i></span><span>${money(c[1], true)}</span></li>`).join('')}</ol><p class="muted">From coins already sold.</p></section>` : ''}
       </div>
     </div>`
@@ -196,6 +208,74 @@ function trades() {
     bar.style.left = (list[i][1] < 0 ? zero - part : zero) + '%'
     li.querySelector('.track').style.setProperty('--zero', zero + '%')
   })
+}
+
+const holding = (held) => `<section class="panel"><h2>${late() ? 'Held ' + moment(data.at) : 'Holding now'}</h2><ul class="held">${held.map(([coin, usd, cost]) => `<li><b>${safe(coin)}</b><span>${money(usd)}</span>${change(usd - cost)}</li>`).join('')}</ul></section>`
+
+const DAY_STATES = {
+  off: ['off', 'Off', 'Day trading is turned off on the Mac.'],
+  selling: ['wait', 'Selling', 'It sells what is left and buys nothing more.'],
+  paused: ['wait', 'Paused', "Today's limit for losses is reached. It buys again tomorrow."],
+  stopped: ['bad', 'Stopped', 'Stopped, because the money fell too far.'],
+  trouble: ['bad', 'Broken', 'Its diary cannot be read. The rest of the bot goes on.'],
+}
+function dayHealth() {
+  const d = data.bot.day
+  if (late() || !data.bot.on || !data.bot.ready || !d) return health()
+  if (DAY_STATES[d.state]) return DAY_STATES[d.state]
+  if (d.trouble) return ['bad', 'Trying again', 'Something broke. It starts over by itself.']
+  return data.bot.quiet ? ['wait', 'Waiting', 'No fresh prices right now.'] : ['on', 'On', '']
+}
+
+function dayTrading() {
+  const b = data.day
+  if (!b || b.at === null) return nothing('Day trading', 'Day trading has not started its diary yet.')
+  const [lamp, word, more] = dayHealth()
+  const now = (!late() && data.bot.day) || {}
+  const today = b.days.find(([d]) => d === data.today)
+  const cut = slice(b, range, apart(data))
+  const [n, won] = b.today
+  const says = {
+    early: `Too early to tell if it is more than luck. ${Math.min(...b.proof.hours)} of ${b.proof.hours[1]} hours so far.`,
+    open: 'It cannot be told from luck yet.',
+    earns: 'It earns more than luck explains.',
+    loses: 'It is losing money.',
+  }[b.proof.says]
+  const facts = [
+    [oldDay() || 'Today', change(today ? today[1] + today[5] : 0)],
+    ['Trades ' + (oldDay() || 'today'), n ? `${n}, ${won} won` : '0'],
+    ['Account', money(b.usd)],
+    ['After tax', money(b.after_tax, true)],
+  ]
+  const set = [
+    ['How bold', { careful: 'Careful', normal: 'Normal', bold: 'Bold' }[b.level]],
+    ['All trades', b.trades ? `${b.trades.toLocaleString('en-US')}, ${Math.round((b.won / b.trades) * 100)}% won` : ''],
+    ['Prices compared today', now.checks ? now.checks.toLocaleString('en-US') : ''],
+    ['From price jump to purchase', now.fast ? `${now.fast.toFixed(1)} seconds` : ''],
+    ['Empty offers it walked past', now.traps ? now.traps.toLocaleString('en-US') : ''],
+  ].filter(([, v]) => v)
+  const held = now.holdings || []
+  const time = (s) => (s < 60 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h')
+  main.innerHTML = `
+    <div class="heading"><div class="state"><p><i class="lamp ${lamp}"></i><b>${word}</b><span>Updated ${moment(data.at)}</span></p>${more ? `<p class="why">${safe(more)}</p>` : ''}</div>
+      <div class="actions"><span class="pretend">Pretend money</span></div></div>
+    <section class="lead">
+      <div class="hero"><h1>Day trading</h1><strong class="${sign(b.profit)}">${money(b.profit, true)}</strong>
+        <p>${percent(b.profit, b.most)} on ${money(b.most)} since ${date(b.began)}</p><p>${says}</p></div>
+      <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    </section>
+    ${plots(pauses(cut), cut, whileOff(cut))}
+    <div class="two">
+      <section class="panel table"><h2>Latest trades</h2>${b.last.length ? `<div class="scroll"><table>
+        <thead><tr><th scope="col">Sold</th><th scope="col">Coin</th><th scope="col">Held for</th><th scope="col">Result</th></tr></thead>
+        <tbody>${b.last.slice(0, allTrades ? undefined : FEW).map(([t, coin, usd, s]) => `<tr><td>${moment(t)}</td><th scope="row">${safe(coin)}</th><td>${time(s)}</td><td>${change(usd)}</td></tr>`).join('')}</tbody></table></div>
+        ${b.last.length > FEW ? `<button class="btn more" type="button" data-all>${allTrades ? 'Show fewer' : 'Show more'}</button>` : ''}` : '<p class="muted">No trades yet.</p>'}</section>
+      <div class="side-by">
+        ${held.length ? holding(held) : ''}
+        <section class="panel"><h2>How it works now</h2><dl class="set">${set.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p class="muted">Change it on the Mac, on the bot's own page.</p></section>
+      </div>
+    </div>`
+  drawPlots(b, cut)
 }
 
 function real() {
@@ -275,7 +355,7 @@ function farm() {
 }
 
 function nothing(title, say) {
-  main.innerHTML = `<div class="heading"><h1>${title}</h1>${data.real && title !== 'Real money' ? modes() : ''}</div><div class="panel x-empty"><b>${say}</b></div>`
+  main.innerHTML = `<div class="heading"><h1>${title}</h1>${data.real && ['Profit', 'Trades'].includes(title) ? modes() : ''}</div><div class="panel x-empty"><b>${say}</b></div>`
 }
 
 function gate(wrong) {
@@ -322,7 +402,7 @@ function render() {
     undo.push((view === 'healthy' ? healthy : feedback)(main))
   } else if (view === 'farm') farm()
   else if (!data) main.innerHTML = `<p class="muted loading" role="status">${!window.DecompressionStream ? 'This browser is too old for the page. Update it, or use another one.' : trouble ? 'Could not get the numbers. Trying again in a minute.' : 'Getting the numbers…'}</p>`
-  else ({ overview, trades, real })[view]()
+  else ({ overview, trades, day: dayTrading, real })[view]()
 }
 
 async function pull() {
