@@ -135,9 +135,13 @@ function drawPlots(b, cut) {
       })), { label: `Profit per ${cut.per}. Arrow keys move between them.` }),
     )
 }
-const whileOff = (cut) => {
+const whileOff = (cut, cents = 0) => {
   const off = cut.rows.reduce((a, r) => a + r.off, 0)
-  return Math.abs(off) >= 0.05 ? `<p class="muted">While the bot was off, its coins ${off > 0 ? 'gained' : 'lost'} ${money(Math.abs(off))}.</p>` : ''
+  const said = [
+    ...(Math.abs(off) >= 0.05 ? [`While the bot was off, its coins ${off > 0 ? 'gained' : 'lost'} ${money(Math.abs(off))}.`] : []),
+    ...(cents >= 0.05 ? [`Rounding to whole cents has taken ${money(cents)} in all.`] : []),
+  ]
+  return said.length ? `<p class="muted">${said.join(' ')}</p>` : ''
 }
 const percent = (profit, of) => `${profit > 0 ? '+' : profit < 0 ? '−' : ''}${Math.abs((profit / of) * 100).toFixed(1)}%`
 
@@ -163,7 +167,7 @@ function overview() {
         <div><dt>Trades ${oldDay() || 'today'}</dt><dd>${today ? today[2] : 0}</dd></div>
       </dl>
     </section>
-    ${plots(gaps, cut, whileOff(cut))}
+    ${plots(gaps, cut, whileOff(cut, b.cents))}
     <details class="panel table"${tableOpen ? ' open' : ''}><summary>Show as table</summary>
       <div class="scroll"><table><thead><tr><th scope="col">${cut.per === 'hour' ? 'Hour' : cut.per === 'day' ? 'Day' : 'Week from'}</th><th scope="col">Profit</th><th scope="col">While off</th>
       ${cut.per === 'hour' ? '' : '<th scope="col">Trades</th><th scope="col">Traded for</th><th scope="col">Bot on</th>'}</tr></thead>
@@ -221,7 +225,8 @@ const DAY_STATES = {
 }
 function dayHealth() {
   const d = data.bot.day
-  if (late() || !data.bot.on || !data.bot.ready || !d) return health()
+  if (late() || !data.bot.on || !data.bot.ready) return health()
+  if (!d) return DAY_STATES.trouble
   if (DAY_STATES[d.state]) return DAY_STATES[d.state]
   if (d.trouble) return ['bad', 'Trying again', 'Something broke. It starts over by itself.']
   return data.bot.quiet ? ['wait', 'Waiting', 'No fresh prices right now.'] : ['on', 'On', '']
@@ -229,8 +234,8 @@ function dayHealth() {
 
 function dayTrading() {
   const b = data.day
-  if (!b || b.at === null) return nothing('Day trading', 'Day trading has not started its diary yet.')
   const [lamp, word, more] = dayHealth()
+  if (!b || b.at === null) return nothing('Day trading', lamp === 'bad' && more ? more : 'Day trading has not started its diary yet.')
   const now = (!late() && data.bot.day) || {}
   const today = b.days.find(([d]) => d === data.today)
   const cut = slice(b, range, apart(data))
@@ -251,7 +256,7 @@ function dayTrading() {
     ['How bold', { careful: 'Careful', normal: 'Normal', bold: 'Bold' }[b.level]],
     ['All trades', b.trades ? `${b.trades.toLocaleString('en-US')}, ${Math.round((b.won / b.trades) * 100)}% won` : ''],
     ['Prices compared today', now.checks ? now.checks.toLocaleString('en-US') : ''],
-    ['From price jump to purchase', now.fast ? `${now.fast.toFixed(1)} seconds` : ''],
+    ['From seeing it to buying it', now.fast ? `${now.fast.toFixed(1)} seconds` : ''],
     ['Empty offers it walked past', now.traps ? now.traps.toLocaleString('en-US') : ''],
   ].filter(([, v]) => v)
   const held = now.holdings || []
