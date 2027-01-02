@@ -263,7 +263,7 @@ function dayTrading() {
   const time = (s) => (s < 60 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h')
   main.innerHTML = `
     <div class="heading"><div class="state"><p><i class="lamp ${lamp}"></i><b>${word}</b><span>Updated ${moment(data.at)}</span></p>${more ? `<p class="why">${safe(more)}</p>` : ''}</div>
-      <div class="actions"><span class="pretend">Pretend money</span></div></div>
+      <div class="actions"><span class="pretend">${b.real ? 'Real' : 'Pretend'} money</span></div></div>
     <section class="lead">
       <div class="hero"><h1>Day trading</h1><strong class="${sign(b.profit)}">${money(b.profit, true)}</strong>
         <p>${percent(b.profit, b.most)} on ${money(b.most)} since ${date(b.began)}</p><p>${says}</p></div>
